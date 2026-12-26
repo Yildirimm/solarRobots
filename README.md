@@ -37,8 +37,8 @@ All methods will be evaluated on the same set of randomized starting positions (
 **Hardware:** NVIDIA RTX 3060 (12 GB). **Software:** Python 3.12 or newer.
 
 ```bash
-conda create -y -n lerobot python=3.12
-conda activate lerobot
+conda create -y -n solarr python=3.12
+conda activate solarr
 conda install -y ffmpeg -c conda-forge
 pip install mujoco "lerobot[pusht,diffusion,evaluation]"
 
