@@ -189,7 +189,8 @@ assert worst < 1e-6
 # IK inverse kinematics 
 # dq = Jᵀ · (J·Jᵀ + λ²·I)⁻¹ · dx
 def dls_step(J, dx, lam=0.1):
-    A = J @ J.T + lam*lam * np.eye(3) # size of I = number of rows in J
+    print("J SHAPE", J.shape)
+    A = J @ J.T + lam*lam * np.eye(J.shape[0]) # size of I = number of rows in J
     y = np.linalg.solve(A, dx)     # y = A⁻¹·dx
     return J.T @ y                    # what's left of the formula?
 
@@ -227,3 +228,38 @@ q_home = model.key_qpos[0][:7].copy()
 p_home, _ = fk(model, q_home)
 q, err, k = ik_position(model, p_home + [0.1, 0.1, -0.1], q_home)
 print(err, k)
+
+
+def rotation_error(R_target, R):
+    R_err = R_target @ R.T
+    quat, vec = np.zeros(4), np.zeros(3)
+    mujoco.mju_mat2Quat(quat, R_err.flatten())
+    mujoco.mju_quat2Vel(vec, quat, 1.0)
+    return vec 
+
+
+def ik(model, p_target, R_target, q0, iters=100):
+    low, high = model.jnt_range[:7].T
+    q = q0.copy()
+    for k in range(iters):
+        p, R = fk(model, q)
+        e_pos = p_target - p
+        e_rot = rotation_error(R_target, R)
+        if np.linalg.norm(e_pos) < 1e-4 and np.linalg.norm(e_rot) < 1e-3:
+            break
+        error = np.concatenate([e_pos, e_rot])
+        q = np.clip(q + dls_step(jacobian(model, q), error), low, high)
+    return q, np.linalg.norm(e_pos), np.degrees(np.linalg.norm(e_rot)), k
+
+# test 
+q_home = model.key_qpos[0][:7].copy()
+p_home, R_home = fk(model, q_home)
+
+a = np.radians(30)
+Rz = np.array([[np.cos(a), -np.sin(a), 0],
+               [np.sin(a),  np.cos(a), 0],
+               [0,          0,         1]])
+
+q, e_p, e_deg, k = ik(model, p_home, Rz @ R_home, q_home)
+print(e_p, e_deg, k)
+print((q - q_home).round(3))
