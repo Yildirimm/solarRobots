@@ -189,7 +189,6 @@ assert worst < 1e-6
 # IK inverse kinematics 
 # dq = Jᵀ · (J·Jᵀ + λ²·I)⁻¹ · dx
 def dls_step(J, dx, lam=0.1):
-    print("J SHAPE", J.shape)
     A = J @ J.T + lam*lam * np.eye(J.shape[0]) # size of I = number of rows in J
     y = np.linalg.solve(A, dx)     # y = A⁻¹·dx
     return J.T @ y                    # what's left of the formula?
@@ -263,3 +262,35 @@ Rz = np.array([[np.cos(a), -np.sin(a), 0],
 q, e_p, e_deg, k = ik(model, p_home, Rz @ R_home, q_home)
 print(e_p, e_deg, k)
 print((q - q_home).round(3))
+
+
+# Test
+def Rz(a):
+    return np.array([[np.cos(a), -np.sin(a), 0],
+                     [np.sin(a),  np.cos(a), 0],
+                     [0,          0,         1]])
+
+rng = np.random.default_rng(0)
+q_home = model.key_qpos[0][:7].copy()
+p_home, R_home = fk(model, q_home)
+
+for n in range(5):
+    # p_t = p_home + rng.uniform(-0.15, 0.15, size=3)
+    p_t = rng.uniform([0.3, -0.25, 0.1], [0.6, 0.25, 0.4])
+    R_t = Rz(rng.uniform(-np.pi/4, np.pi/4)) @ R_home
+    q, e_p, e_deg, k = ik(model, p_t, R_t, q_home)
+
+    # check against mujoco
+    data.qpos[:7] = q
+    mujoco.mj_forward(model, data)
+    real_p = data.body("hand").xpos
+    real_err = np.linalg.norm(p_t - real_p)
+
+    ok = real_err < 0.01 and e_deg < 10
+    print(n, f"{real_err*1000:.3f} mm  {e_deg:.3f} deg  {k} steps", "PASS" if ok else "FAIL")
+    
+    if not ok:
+        low, high = model.jnt_range[:7].T
+        print("q          ", q.round(2))
+        print("gap to low ", (q - low).round(2))
+        print("gap to high", (high - q).round(2))
